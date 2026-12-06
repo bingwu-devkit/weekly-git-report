@@ -3,7 +3,7 @@
   "version": "3.1.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/BINGWU2003/weekly-git-report",
+    "url": "https://github.com/bingwu-devkit/weekly-git-report",
     "directory": "packages/mcp"
   },
   "bin": {
