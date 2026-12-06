@@ -20,10 +20,8 @@ import type { ReportFile } from '../../../shared/ipc'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
@@ -156,7 +154,6 @@ export function Reports({
       query: undefined,
       rawRole: undefined,
       cadence: undefined,
-      includeHistory: undefined,
     })
   }
 
@@ -185,14 +182,6 @@ export function Reports({
     const rawRole = value as RawRoleFilter
     updateSearch({
       rawRole: rawRole === 'all' ? undefined : rawRole,
-      ...(rawRole === 'history' ? { includeHistory: true } : {}),
-    })
-  }
-
-  function setHistoryIncluded(checked: boolean) {
-    updateSearch({
-      includeHistory: checked || undefined,
-      ...(!checked && search.rawRole === 'history' ? { rawRole: undefined } : {}),
     })
   }
 
@@ -308,7 +297,6 @@ export function Reports({
               onClearQuery={() => updateSearch({ query: undefined })}
               onRawRoleChange={selectRawRole}
               onCadenceChange={selectCadence}
-              onIncludeHistoryChange={setHistoryIncluded}
             />
 
             <div className='grid min-h-0 flex-1 divide-y divide-border/80 overflow-hidden lg:grid-cols-[360px_minmax(0,1fr)] lg:divide-x lg:divide-y-0'>
@@ -408,7 +396,6 @@ function ReportFilters({
   onClearQuery,
   onRawRoleChange,
   onCadenceChange,
-  onIncludeHistoryChange,
 }: {
   search: ReportSearchParams
   counts: Record<ReportTypeFilter, number>
@@ -423,7 +410,6 @@ function ReportFilters({
   onClearQuery(): void
   onRawRoleChange(value: string): void
   onCadenceChange(value: string): void
-  onIncludeHistoryChange(checked: boolean): void
 }) {
   return (
     <div className='flex flex-wrap items-center gap-2 border-b border-border/80 bg-background px-4 py-2'>
@@ -503,7 +489,6 @@ function ReportFilters({
             <SelectItem value='all'>全部采集数据</SelectItem>
             <SelectItem value='index'>周期索引</SelectItem>
             <SelectItem value='project'>仓库明细</SelectItem>
-            {search.includeHistory ? <SelectItem value='history'>历史版本</SelectItem> : null}
           </SelectContent>
         </Select>
       ) : null}
@@ -521,16 +506,6 @@ function ReportFilters({
             ))}
           </SelectContent>
         </Select>
-      ) : null}
-
-      {search.type === 'all' || search.type === 'raw' ? (
-        <Label className='flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 text-xs font-normal text-muted-foreground transition-colors hover:text-foreground'>
-          <Checkbox
-            checked={search.includeHistory}
-            onCheckedChange={(checked) => onIncludeHistoryChange(checked === true)}
-          />
-          包含历史版本
-        </Label>
       ) : null}
 
       <span className='ms-auto hidden text-[11px] text-muted-foreground tabular-nums xl:inline'>
@@ -871,7 +846,6 @@ const ROLE_LABELS: Record<ReportFile['role'], string> = {
   summary: '周期总结',
   'raw-index': '周期索引',
   'raw-project': '仓库明细',
-  'raw-history': '历史版本',
 }
 
 function ReportKind({ kind }: { kind: ReportFile['kind'] }) {

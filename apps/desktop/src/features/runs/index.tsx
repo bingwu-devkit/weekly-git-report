@@ -269,7 +269,7 @@ function ReviewDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='grid h-[calc(100vh-2rem)] max-h-[48rem] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl'>
+      <DialogContent className='grid h-[calc(100vh-var(--window-titlebar-height)-2rem)] max-h-[48rem] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl'>
         <DialogHeader>
           <DialogTitle>审核{run.title?.trim() || reportTypeLabel(run.reportType)}草稿</DialogTitle>
           <DialogDescription>可以在保存前编辑草稿；确认后报告才会加入报告库。</DialogDescription>

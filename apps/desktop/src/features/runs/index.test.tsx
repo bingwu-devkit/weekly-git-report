@@ -53,7 +53,7 @@ describe('Runs', () => {
     await userEvent.click(screen.getByRole('button', { name: '审核草稿' }))
 
     await expect.element(screen.getByRole('dialog', { name: '审核周报草稿' })).toHaveClass(
-      'h-[calc(100vh-2rem)]',
+      'h-[calc(100vh-var(--window-titlebar-height)-2rem)]',
       'max-h-[48rem]',
       'overflow-hidden'
     )

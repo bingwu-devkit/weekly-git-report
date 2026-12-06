@@ -20,6 +20,7 @@ export function NavigationProgress() {
       ref={ref}
       shadow={false}
       height={2}
+      containerStyle={{ top: 'var(--window-titlebar-height)' }}
     />
   )
 }
