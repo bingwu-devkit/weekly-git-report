@@ -71,6 +71,7 @@ export async function prepareReportRun(input: PrepareReportRunInput): Promise<Pr
   const reportType = ReportTypeSchema.parse(input.reportType);
   const templateType = resolveTemplateType(reportType, input.templateType);
   const period = validateSummaryPeriod(reportType, input.period);
+  await maintainReportRuns();
   const id = randomUUID();
   const reportId = input.reportId ?? id;
   const store = new ReportRunStore(getRunsDatabaseFilePath());
@@ -417,13 +418,86 @@ export async function completeExternalRun(
   return approveReportRun(runId, undefined, options);
 }
 
-export function listReportRuns(limit?: number): ReportRun[] {
+export interface ListReportRunsOptions {
+  limit?: number;
+  status?: ReportRun["status"];
+  reportType?: ReportType;
+}
+
+export function listReportRuns(limitOrOptions?: number | ListReportRunsOptions): ReportRun[] {
+  const options: ListReportRunsOptions =
+    typeof limitOrOptions === "number" ? { limit: limitOrOptions } : (limitOrOptions ?? {});
   const store = new ReportRunStore(getRunsDatabaseFilePath());
   try {
-    return store.list(limit);
+    const queryLimit = options.status || options.reportType ? 1_000 : options.limit;
+    let runs = store.list(queryLimit);
+    if (options.status) {
+      runs = runs.filter((run) => run.status === options.status);
+    }
+    if (options.reportType) {
+      runs = runs.filter((run) => run.reportType === options.reportType);
+    }
+    return options.limit !== undefined ? runs.slice(0, options.limit) : runs;
   } finally {
     store.close();
   }
+}
+
+export async function readRunDraft(runId: string): Promise<string> {
+  const run = getReportRun(runId);
+  if (!run.draftPath) throw new Error("该运行没有可审核草稿。");
+  return readFile(run.draftPath, "utf8");
+}
+
+export interface GenerateManualReportInput {
+  reportType: ReportType;
+  templateType?: ReportType;
+  period: Period;
+  reportId?: string;
+  title?: string;
+  projectIds?: string[];
+  userContext?: string;
+  autoSave?: boolean;
+  publish?: boolean;
+  allowEmpty?: boolean;
+  onRunCreated?(runId: string): void;
+  onTextDelta?(runId: string, delta: string): void;
+}
+
+export async function generateManualReport(input: GenerateManualReportInput): Promise<ReportRun> {
+  const ai = await loadOptionalAiConfig();
+  if (!ai) throw new Error("请先配置 AI 服务，再生成报告。");
+  if (input.publish && !input.autoSave) {
+    throw new Error("--publish requires --auto-save when generating a report.");
+  }
+  if (input.publish) {
+    const feishu = await loadOptionalFeishuConfig();
+    if (!feishu?.testedAt) throw new Error("飞书配置必须先测试成功。");
+  }
+  const enabledProjects = (await loadProjectsIndex()).projects.filter((project) => project.enabled);
+  if (enabledProjects.length === 0) throw new Error("请先添加并启用至少一个仓库。");
+
+  const prepared = await prepareReportRun({
+    reportType: input.reportType,
+    ...(input.templateType ? { templateType: input.templateType } : {}),
+    period: input.period,
+    ...(input.reportId ? { reportId: input.reportId } : {}),
+    ...(input.title ? { title: input.title } : {}),
+    generator: "builtin-ai",
+    trigger: "manual",
+    projectIds: input.projectIds,
+    userContext: input.userContext,
+    onRunCreated: input.onRunCreated,
+  });
+
+  return generateBuiltInRun(prepared.run.id, {
+    ...(input.autoSave !== undefined ? { autoSave: input.autoSave } : {}),
+    ...(input.publish !== undefined ? { publish: input.publish } : {}),
+    ...(input.allowEmpty !== undefined ? { allowEmpty: input.allowEmpty } : {}),
+    ...(input.onTextDelta
+      ? { onTextDelta: (delta: string) => input.onTextDelta?.(prepared.run.id, delta) }
+      : {}),
+  });
 }
 
 export function getReportRun(runId: string): ReportRun {

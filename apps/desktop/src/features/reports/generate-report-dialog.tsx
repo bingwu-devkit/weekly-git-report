@@ -23,7 +23,7 @@ export function GenerateReportDialog({
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className='h-[min(54rem,calc(100vh-2rem))] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-3xl'>
+      <DialogContent className='h-[min(54rem,calc(100vh-var(--window-titlebar-height)-2rem))] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-3xl'>
         <DialogHeader>
           <DialogTitle>{initialReport ? '重新生成报告' : '生成报告'}</DialogTitle>
           <DialogDescription>

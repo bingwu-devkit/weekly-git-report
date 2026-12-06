@@ -10,13 +10,7 @@ import {
   TRASH_DIR_NAME,
   TRASH_MANIFEST_FILE_NAME,
 } from "@weekly-git-report/shared";
-import type {
-  IndexedReportFile,
-  Manifest,
-  ManifestProject,
-  Period,
-  ReportType,
-} from "@weekly-git-report/shared";
+import type { IndexedReportFile, Manifest, Period, ReportType } from "@weekly-git-report/shared";
 
 import { inspectSummaryMetadata } from "./summary-metadata.js";
 
@@ -24,7 +18,6 @@ const MAX_REPORT_FILES = 2_000;
 const PERIOD_PATTERN = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/;
 const SUMMARY_PATTERN =
   /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})\.(daily|weekly|monthly|custom)(?:\.([a-zA-Z0-9_-]+))?$/;
-const HISTORY_NAME_PATTERN = /\.\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.md$/i;
 
 export class ReportIndexError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -144,21 +137,6 @@ async function indexRawPeriod(
       title: path.basename(entry.name, path.extname(entry.name)),
       period: manifest.period,
       generatedAt: manifest.generatedAt,
-    });
-  }
-
-  const historyPath = path.join(periodPath, ".history");
-  for (const entry of await readFiles(historyPath)) {
-    if (path.extname(entry.name).toLowerCase() !== ".md") continue;
-    const project = findHistoryProject(entry.name, manifest.projects);
-    const projectName = project?.name ?? historyBaseName(entry.name);
-    await appendReport(reports, outputRoot, path.join(historyPath, entry.name), {
-      kind: "raw",
-      role: "raw-history",
-      title: `${projectName} · 历史版本`,
-      period: manifest.period,
-      generatedAt: null,
-      ...(project ? { projectId: project.id, projectName: project.name } : {}),
     });
   }
 }
@@ -304,20 +282,6 @@ function assertInsideDirectory(directory: string, file: string, message: string)
   if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
     throw new ReportIndexError(message);
   }
-}
-
-function findHistoryProject(
-  fileName: string,
-  projects: ManifestProject[],
-): ManifestProject | undefined {
-  const currentName = fileName.replace(HISTORY_NAME_PATTERN, ".md");
-  return projects.find(
-    (project) => path.basename(normalizeManifestFile(project.file)) === currentName,
-  );
-}
-
-function historyBaseName(fileName: string): string {
-  return path.basename(fileName.replace(HISTORY_NAME_PATTERN, ""), ".md");
 }
 
 function normalizeManifestFile(file: string): string {

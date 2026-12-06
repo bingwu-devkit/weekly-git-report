@@ -559,7 +559,7 @@ export function ReportGenerationPanel({
         </div>
       </div>
       <Dialog open={templatePreviewOpen} onOpenChange={setTemplatePreviewOpen}>
-        <DialogContent className='grid max-h-[min(48rem,calc(100vh-2rem))] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-3xl'>
+        <DialogContent className='grid max-h-[min(48rem,calc(100vh-var(--window-titlebar-height)-2rem))] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-3xl'>
           <DialogHeader>
             <DialogTitle>{getTemplateLabel(templateType)}预览</DialogTitle>
             <DialogDescription>

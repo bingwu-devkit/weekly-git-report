@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type {
   AiConfigSchema,
   AiProviderSchema,
+  CancelReportInputSchema,
   CollectGitLogsInputSchema,
   CompleteReportInputSchema,
   CollectOptionsSchema,
@@ -13,9 +14,13 @@ import type {
   GenerationCommitSchema,
   GenerationInputSchema,
   GenerationRepositorySchema,
+  GetOverviewInputSchema,
+  GetRunInputSchema,
   IdentitySchema,
   GetWeekIndexInputSchema,
   ListProjectsInputSchema,
+  ListReportsInputSchema,
+  ListRunsInputSchema,
   LatestCommitSchema,
   LocalRepositoryDiscoverySchema,
   ManifestErrorSchema,
@@ -45,6 +50,9 @@ import type {
   ReportTaskSchema,
   ProjectsIndexSchema,
   PublishReportInputSchema,
+  PublishSavedReportInputSchema,
+  ReadReportInputSchema,
+  ReadTemplateInputSchema,
   ReadWeekRawInputSchema,
   SaveWeekSummaryInputSchema,
   SaveSummaryInputSchema,
@@ -102,7 +110,15 @@ export type CollectGitLogsInput = z.infer<typeof CollectGitLogsInputSchema>;
 export type PrepareReportInput = z.infer<typeof PrepareReportInputSchema>;
 export type CompleteReportInput = z.infer<typeof CompleteReportInputSchema>;
 export type FailReportInput = z.infer<typeof FailReportInputSchema>;
+export type CancelReportInput = z.infer<typeof CancelReportInputSchema>;
 export type PublishReportInput = z.infer<typeof PublishReportInputSchema>;
+export type PublishSavedReportInput = z.infer<typeof PublishSavedReportInputSchema>;
+export type GetRunInput = z.infer<typeof GetRunInputSchema>;
+export type ListRunsInput = z.infer<typeof ListRunsInputSchema>;
+export type GetOverviewInput = z.infer<typeof GetOverviewInputSchema>;
+export type ListReportsInput = z.infer<typeof ListReportsInputSchema>;
+export type ReadReportInput = z.infer<typeof ReadReportInputSchema>;
+export type ReadTemplateInput = z.infer<typeof ReadTemplateInputSchema>;
 export type GetWeekIndexInput = z.infer<typeof GetWeekIndexInputSchema>;
 export type ReadWeekRawInput = z.infer<typeof ReadWeekRawInputSchema>;
 export type SaveWeekSummaryInput = z.infer<typeof SaveWeekSummaryInputSchema>;
@@ -114,7 +130,7 @@ export type McpToolInput = z.infer<typeof McpToolInputSchema>;
 
 export type ReportKind = "raw" | "summary";
 
-export type ReportRole = "summary" | "raw-index" | "raw-project" | "raw-history";
+export type ReportRole = "summary" | "raw-index" | "raw-project";
 
 export type SummaryMetadataStatus = "valid" | "legacy" | "invalid";
 
@@ -140,4 +156,89 @@ export interface IndexedReportFile {
   summaryMetadataMessage?: string;
   projectId?: string;
   projectName?: string;
+}
+
+export interface ReportDocument extends IndexedReportFile {
+  content: string;
+}
+
+export type ReportKindFilter = "all" | "summary" | "raw";
+export type RawRoleFilter = "all" | "index" | "project";
+
+export interface ReportFilterOptions {
+  kind?: ReportKindFilter;
+  reportType?: ReportType;
+  rawRole?: RawRoleFilter;
+  start?: string;
+  end?: string;
+  query?: string;
+  limit?: number;
+}
+
+export type DiagnosticStatus = "ok" | "warning" | "error";
+
+export interface DiagnosticCheck {
+  id: string;
+  label: string;
+  status: DiagnosticStatus;
+  message: string;
+}
+
+export interface SecretConfigurationStatus {
+  configured: boolean;
+  provider?: AiProvider;
+  baseUrl?: string;
+  model?: string;
+  dataSharingAccepted?: boolean;
+  signingEnabled?: boolean;
+  testedAt?: string;
+  apiKeyMasked?: string;
+  webhookUrlMasked?: string;
+  signingSecretMasked?: string;
+}
+
+export interface AiConfigurationUpdate {
+  provider: AiProvider;
+  baseUrl?: string;
+  model: string;
+  apiKey?: string;
+  dataSharingAccepted: boolean;
+}
+
+export interface FeishuConfigurationUpdate {
+  webhookUrl?: string;
+  signingSecret?: string | null;
+}
+
+export interface WorkspaceOverview {
+  initialized: boolean;
+  config: Config | null;
+  projectCount: number;
+  enabledProjectCount: number;
+  reportCount: number;
+  enabledTaskCount: number;
+  runCounts: Partial<Record<ReportRunStatus, number>>;
+  diagnostics: DiagnosticCheck[];
+}
+
+export interface SanitizedLatestCommit {
+  hash: string;
+  subject: string;
+  authorName: string;
+  committedAt: string;
+}
+
+export interface SanitizedRepositoryRuntimeState {
+  projectId: string;
+  status: RepositoryRuntimeStatus;
+  latestCommit: SanitizedLatestCommit | null;
+  message?: string;
+}
+
+export interface SanitizedProjectSummary {
+  id: string;
+  name: string;
+  branch: string;
+  enabled: boolean;
+  runtime?: SanitizedRepositoryRuntimeState;
 }

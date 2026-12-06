@@ -226,6 +226,17 @@ export function renderSummaryTemplate(
     .replaceAll("{{dayCount}}", String(dayCount));
 }
 
+export function previewSummaryTemplate(options: {
+  content: string;
+  period: Period;
+  reportType?: ReportType;
+  reportTitle?: string;
+}): string {
+  const reportType = options.reportType ?? "weekly";
+  const validated = validateSummaryTemplate(options.content, reportType);
+  return renderSummaryTemplate(validated, options.period, reportType, options.reportTitle);
+}
+
 export async function initializeSummaryTemplate(
   options: SummaryTemplateOptions = {},
 ): Promise<SummaryTemplateResult> {

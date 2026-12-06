@@ -224,7 +224,7 @@ function Sidebar({
       <div
         data-slot='sidebar-container'
         className={cn(
-          'fixed top-9 bottom-0 z-10 hidden w-(--sidebar-width) transition-[inset-inline,width] duration-150 ease-out md:flex',
+          'fixed top-(--window-titlebar-height) bottom-0 z-10 hidden w-(--sidebar-width) transition-[inset-inline,width] duration-150 ease-out md:flex',
           side === 'left'
             ? 'inset-s-0 group-data-[collapsible=offcanvas]:-inset-s-[calc(var(--sidebar-width))]'
             : 'inset-e-0 group-data-[collapsible=offcanvas]:-inset-e-[calc(var(--sidebar-width))]',

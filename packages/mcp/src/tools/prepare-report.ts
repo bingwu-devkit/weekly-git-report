@@ -8,6 +8,7 @@ export async function prepareReport(input: unknown) {
     args.period ?? resolveCurrentPeriod(args.reportType as Exclude<ReportType, "custom">);
   const prepared = await prepareReportRun({
     reportType: args.reportType,
+    ...(args.templateType ? { templateType: args.templateType } : {}),
     period,
     generator: "external-agent",
     trigger: "external-agent",

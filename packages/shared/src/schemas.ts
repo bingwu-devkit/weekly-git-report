@@ -414,6 +414,7 @@ export const SaveWeekSummaryInputSchema = PeriodSchema.extend({
 export const PrepareReportInputSchema = z
   .object({
     reportType: ReportTypeSchema,
+    templateType: ReportTypeSchema.optional(),
     period: PeriodSchema.optional(),
     title: z.string().trim().min(1).max(200).optional(),
     reportId: z.string().trim().min(1).optional(),
@@ -427,6 +428,17 @@ export const PrepareReportInputSchema = z
         code: "custom",
         path: ["period"],
         message: "Custom reports require an explicit period.",
+      });
+    }
+    if (
+      value.reportType !== "custom" &&
+      value.templateType !== undefined &&
+      value.templateType !== value.reportType
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["templateType"],
+        message: "Only custom reports can use a different template type.",
       });
     }
   });
@@ -447,9 +459,61 @@ export const FailReportInputSchema = z
   })
   .strict();
 
+export const CancelReportInputSchema = z
+  .object({
+    runId: z.string().trim().min(1),
+  })
+  .strict();
+
 export const PublishReportInputSchema = z
   .object({
     runId: z.string().trim().min(1),
+  })
+  .strict();
+
+export const PublishSavedReportInputSchema = z
+  .object({
+    reportId: z.string().trim().min(1),
+  })
+  .strict();
+
+export const GetRunInputSchema = z
+  .object({
+    runId: z.string().trim().min(1),
+  })
+  .strict();
+
+export const ListRunsInputSchema = z
+  .object({
+    limit: z.number().int().min(1).max(200).optional(),
+    status: ReportRunStatusSchema.optional(),
+    reportType: ReportTypeSchema.optional(),
+  })
+  .strict();
+
+export const GetOverviewInputSchema = z.object({}).strict();
+
+export const ListReportsInputSchema = z
+  .object({
+    reportType: ReportTypeSchema.optional(),
+    start: dateStringSchema.optional(),
+    end: dateStringSchema.optional(),
+    query: z.string().trim().optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+  })
+  .strict();
+
+export const ReadReportInputSchema = z
+  .object({
+    reportId: z.string().trim().min(1),
+  })
+  .strict();
+
+export const ReadTemplateInputSchema = z
+  .object({
+    reportType: ReportTypeSchema.default("weekly"),
+    period: PeriodSchema.optional(),
+    title: z.string().trim().min(1).max(200).optional(),
   })
   .strict();
 
@@ -481,5 +545,14 @@ export const McpToolInputSchema = z.union([
   PrepareReportInputSchema,
   CompleteReportInputSchema,
   FailReportInputSchema,
+  CancelReportInputSchema,
   PublishReportInputSchema,
+  PublishSavedReportInputSchema,
+  GetRunInputSchema,
+  ListRunsInputSchema,
+  GetOverviewInputSchema,
+  ListProjectsInputSchema,
+  ListReportsInputSchema,
+  ReadReportInputSchema,
+  ReadTemplateInputSchema,
 ]);

@@ -1,18 +1,33 @@
 import type {
+  AiConfigurationUpdate,
   Config,
-  AiProvider,
+  DiagnosticCheck,
+  DiagnosticStatus,
+  FeishuConfigurationUpdate,
   Identity,
   IndexedReportFile,
   ManifestError,
+  Period,
+  ReportDocument,
+  ReportRun,
+  ReportType,
   RepositoryFolderScanResult,
   RepositoryProject,
   RepositoryRuntimeState,
-  Period,
-  ReportType,
-  ReportRun,
-  TasksDocument,
+  SecretConfigurationStatus,
   SummaryTemplateResult,
+  TasksDocument,
+  WorkspaceOverview,
 } from "@weekly-git-report/shared";
+
+export type {
+  AiConfigurationUpdate,
+  DiagnosticCheck,
+  DiagnosticStatus,
+  FeishuConfigurationUpdate,
+  ReportDocument,
+  SecretConfigurationStatus,
+};
 
 export interface ConfigState {
   config: Config | null;
@@ -81,51 +96,7 @@ export interface SummaryTemplatePreviewRequest {
   reportTitle?: string;
 }
 
-export type DiagnosticStatus = "ok" | "warning" | "error";
-
-export interface DiagnosticCheck {
-  id: "git" | "config" | "projects" | "output" | "workspace";
-  label: string;
-  status: DiagnosticStatus;
-  message: string;
-}
-
-export interface DesktopOverview {
-  initialized: boolean;
-  config: Config | null;
-  projectCount: number;
-  enabledProjectCount: number;
-  reportCount: number;
-  enabledTaskCount: number;
-  runCounts: Partial<Record<ReportRun["status"], number>>;
-  diagnostics: DiagnosticCheck[];
-}
-
-export interface SecretConfigurationStatus {
-  configured: boolean;
-  provider?: AiProvider;
-  baseUrl?: string;
-  model?: string;
-  dataSharingAccepted?: boolean;
-  signingEnabled?: boolean;
-  testedAt?: string;
-  apiKeyMasked?: string;
-  webhookUrlMasked?: string;
-  signingSecretMasked?: string;
-}
-
-export interface AiConfigurationUpdate {
-  provider: AiProvider;
-  baseUrl: string;
-  model: string;
-  apiKey?: string;
-  dataSharingAccepted: boolean;
-}
-
-export interface FeishuConfigurationUpdate {
-  webhookUrl?: string;
-  signingSecret?: string | null;
-}
+export type DesktopOverview = WorkspaceOverview;
 
 export interface SecretRevealResult {
   value: string;
@@ -197,10 +168,6 @@ export interface GenerateReportRequest {
 }
 
 export type ReportFile = IndexedReportFile;
-
-export interface ReportDocument extends ReportFile {
-  content: string;
-}
 
 export interface DesktopAPI {
   readonly platform: string;

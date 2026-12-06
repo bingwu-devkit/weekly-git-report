@@ -24,16 +24,16 @@ flowchart TB
 
 ## 模块职责
 
-| 模块                         | 类型             | 职责                                                          |
-| ---------------------------- | ---------------- | ------------------------------------------------------------- |
-| `packages/shared`            | 契约层           | 常量、Zod Schema、稳定 DTO 和推导类型                         |
-| `packages/core`              | 领域与基础设施层 | 配置、Git、仓库缓存、采集、模板、报告索引、路径和原子文件写入 |
-| `packages/workflow`          | 用例编排层       | ReportRun、SQLite、内置 AI、飞书、系统调度和跨步骤一致性      |
-| `packages/cli`               | 命令行适配器     | 交互配置、用户命令和稳定 JSON 自动化接口                      |
-| `packages/mcp`               | MCP 适配器       | external-agent Run 的四个 stdio 工具                          |
-| `apps/desktop`               | Electron 适配器  | 主进程服务、受限 IPC、React 界面和桌面更新                    |
-| `skills/weekly-git-report`   | Agent 规约       | 指导宿主通过 CLI 安全完成 external-agent Run                  |
-| `packages/typescript-config` | 构建配置         | 共享 TypeScript 和 tsup 配置                                  |
+| 模块                         | 类型             | 职责                                                                |
+| ---------------------------- | ---------------- | ------------------------------------------------------------------- |
+| `packages/shared`            | 契约层           | 常量、Zod Schema、稳定 DTO 和推导类型                               |
+| `packages/core`              | 领域与基础设施层 | 配置、Git、仓库缓存、采集、模板、报告索引、路径和原子文件写入       |
+| `packages/workflow`          | 用例编排层       | ReportRun、SQLite、内置 AI、飞书、系统调度和跨步骤一致性            |
+| `packages/cli`               | 命令行适配器     | 基于 `commander` 的 11 组现代命令树、交互菜单与默认 JSON 自动化接口 |
+| `packages/mcp`               | MCP 适配器       | external-agent Run 闭环、脱敏只读查询工具与 MCP Prompts             |
+| `apps/desktop`               | Electron 适配器  | 主进程服务、受限 IPC、React 界面和桌面更新                          |
+| `skills/weekly-git-report`   | Agent 规约       | 指导宿主通过 CLI 安全完成 external-agent Run                        |
+| `packages/typescript-config` | 构建配置         | 共享 TypeScript 和 tsup 配置                                        |
 
 ## Shared：跨层契约
 
@@ -117,18 +117,17 @@ flowchart LR
 
 ### CLI
 
-CLI 是交互配置和自动化适配器。交互命令使用终端提示；非交互命令只向 stdout 输出 JSON，把诊断写入 stderr。公开构建通过 tsup 将内部 `@weekly-git-report/*` 包打入最终产物。
+CLI 基于 `commander` 构建，提供与 Desktop 对齐的 11 组命令树（`init`、`overview`、`doctor`、`config`、`projects`、`templates`、`reports`、`runs`、`tasks`、`ai`、`feishu`），支持 `--version`、全子命令 `--help` 与 `--format json|human`（非交互命令默认输出 JSON，诊断和流式进度写入 stderr）。公开构建通过 tsup 将内部 `@weekly-git-report/*` 包打入最终产物。
 
 ### MCP
 
-MCP 是 stdio server，只暴露：
+MCP 是 stdio server，提供：
 
-- `prepare_report`
-- `complete_report`
-- `fail_report`
-- `publish_report`
+- Run 闭环与发布：`prepare_report`（含自定义报告 `templateType`）、`complete_report`、`fail_report`、`cancel_report`、`publish_report`、`publish_saved_report`、`get_run`、`list_runs`。
+- 脱敏只读查询：`get_overview`、`list_projects`、`list_reports`（仅 Summary）、`read_report`（仅 Summary）、`read_template`。
+- MCP Prompts：`generate-report`、`review-recent-reports`。
 
-输入由 `shared` Schema 校验，执行委托给 `workflow`。MCP 不实现配置、仓库、AI 或任务管理。
+所有工具均声明 MCP `annotations` 并由 `shared` Schema 校验，执行委托给 `core` 与 `workflow`。MCP 不提供配置、仓库、模板、回收站、密钥或定时任务的写操作。
 
 ## 关键边界
 

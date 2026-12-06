@@ -38,7 +38,7 @@ export function WindowTitlebar({
     <div
       data-slot='window-titlebar'
       className={cn(
-        'app-drag relative z-50 flex h-9 shrink-0 items-center bg-sidebar px-2 text-sidebar-foreground select-none',
+        'app-drag relative z-50 flex h-(--window-titlebar-height) shrink-0 items-center bg-sidebar px-2 text-sidebar-foreground select-none',
         isMac && 'ps-[78px]',
         isWindows && 'pe-[138px]',
         className

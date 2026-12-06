@@ -127,7 +127,7 @@ describe('GenerateReportDialog', () => {
     await expect
       .element(screen.getByRole('dialog', { name: '重新生成报告' }))
       .toHaveClass(
-        'h-[min(54rem,calc(100vh-2rem))]',
+        'h-[min(54rem,calc(100vh-var(--window-titlebar-height)-2rem))]',
         'grid-rows-[auto_minmax(0,1fr)]',
         'overflow-hidden',
       )

@@ -27,6 +27,9 @@ catalogs:
     ai:
       specifier: ^7.0.84
       version: 7.0.84
+    commander:
+      specifier: ^15.1.0
+      version: 15.1.0
     kolorist:
       specifier: ^1.8.0
       version: 1.8.0
@@ -439,6 +442,9 @@ importers:
 
   packages/cli:
     dependencies:
+      commander:
+        specifier: 'catalog:'
+        version: 15.1.0
       kolorist:
         specifier: 'catalog:'
         version: 1.8.0
@@ -3122,6 +3128,10 @@ packages:
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
+
+  commander@15.1.0:
+    resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
+    engines: {node: '>=22.12.0'}
 
   commander@4.1.1:
     resolution: {integrity: sha512-NOKm8xhkzAjzFx8B2v5OAHT+u5pRQc2UCa2Vq9jYL/31o2wi9mxBA7LIFs3sV5VSC49z6pEhfbMULvShKj26WA==}
@@ -7926,6 +7936,8 @@ snapshots:
       delayed-stream: 1.0.0
 
   comma-separated-tokens@2.0.3: {}
+
+  commander@15.1.0: {}
 
   commander@4.1.1: {}
 
