@@ -35,7 +35,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          registry-url: https://registry.npmjs.org
+      - name: 更新 npm 以支持 OIDC Trusted Publishing
+        run: npm install -g npm@latest
       - run: pnpm install --frozen-lockfile
       - name: Install Chromium for desktop tests
         run: pnpm --filter @weekly-git-report/desktop exec playwright install --with-deps chromium
@@ -55,9 +56,7 @@ jobs:
           version: pnpm version-packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: "true"
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: 推送发布标签
         if: steps.changesets.outputs.published == 'true'
         run: git push origin --tags
