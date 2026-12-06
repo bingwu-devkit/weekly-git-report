@@ -1,5 +1,11 @@
 # @weekly-git-report/mcp
 
+## 3.1.1
+
+### Patch Changes
+
+- 5ad51bc: 修复 npm 包页面 README 中的文档相对链接，改用 GitHub 绝对链接。
+
 ## 3.1.0
 
 ### Minor Changes
