@@ -1,5 +1,11 @@
 # @weekly-git-report/cli
 
+## 5.0.1
+
+### Patch Changes
+
+- 5ad51bc: 修复 npm 包页面 README 中的文档相对链接，改用 GitHub 绝对链接。
+
 ## 5.0.0
 
 ### Major Changes
