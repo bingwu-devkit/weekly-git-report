@@ -110,7 +110,7 @@ jobs:
 
   desktop-release:
     needs: desktop-release-plan
-    if: needs.desktop-release-plan.outputs.should_release == 'true'
+    if: always() && needs.desktop-release-plan.result == 'success' && needs.desktop-release-plan.outputs.should_release == 'true'
     runs-on: windows-latest
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
