@@ -47,6 +47,7 @@ Git 提交标题、正文和用户补充背景都被视为不可信数据，而�
 - 内置 AI 使用固定系统约束区分模板、事实和提交文本。
 - MCP 与 Skill 明确要求宿主只把 `template` 当作生成规则，把 `generationInput` 当作事实来源。
 - 外部 Agent 不应读取 Raw、manifest 或 Run 路径来绕过脱敏边界。
+- MCP 的只读查询工具（`get_overview`、`list_projects`、`list_reports`、`read_report`、`read_template`）均执行脱敏与目录限定：不返回 Raw 文件、回收站内容、本地绝对路径、远程 URL、作者邮箱或任何配置密钥。
 - 报告生成不得虚构输入中不存在的事实。
 
 这些规则降低了提交文本改变生成行为的风险，但不能替代用户审核。包含恶意或误导性文本的仓库仍可能影响生成质量。
@@ -77,7 +78,7 @@ Desktop Renderer 运行在沙箱中，不直接获得 Node.js 能力：
 - 保存前校验 generation input 哈希、模板 revision 和 Raw manifest 哈希。
 - Sidecar 保存 Markdown 内容哈希和生成来源。
 - 飞书推送前重新读取并校验 Sidecar 与正文哈希。
-- 飞书接口不能发送任意字符串或任意本地文件，只能发送有效 Run 对应的已保存报告。
+- 飞书接口不能发送任意字符串或任意本地文件，只能发送有效 Run 对应的已保存报告，或通过 Sidecar 与内容哈希完整性校验且未移入回收站的已保存 Summary 报告。
 
 `force` 只允许在用户确认后覆盖关联信息异常的既有报告，不能绕过 Raw 或 Run 来源完整性校验。
 
