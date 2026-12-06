@@ -34,9 +34,12 @@ import { getSafeSummaryFile, readWeekIndexFile, readWeekProjectFiles } from "./p
 
 export * from "./run-store.js";
 export * from "./ai.js";
+export * from "./automation.js";
 export * from "./feishu.js";
 export * from "./report-run.js";
+export * from "./reports.js";
 export * from "./scheduler.js";
+export * from "./workspace.js";
 
 export async function listProjects(input: unknown) {
   ListProjectsInputSchema.parse(input);

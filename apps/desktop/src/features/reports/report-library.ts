@@ -1,3 +1,4 @@
+import { filterIndexedReports } from '@weekly-git-report/shared'
 import {
   endOfMonth,
   endOfYear,
@@ -12,7 +13,7 @@ import type { ReportFile } from '../../../shared/ipc'
 
 export type ReportTypeFilter = 'all' | 'summary' | 'raw'
 export type ReportRangePreset = 'month' | 'three-months' | 'year' | 'all' | 'custom'
-export type RawRoleFilter = 'all' | 'index' | 'project' | 'history'
+export type RawRoleFilter = 'all' | 'index' | 'project'
 export type SummaryCadenceFilter = 'all' | 'daily' | 'weekly' | 'monthly' | 'custom'
 
 export interface ReportSearchParams {
@@ -23,7 +24,6 @@ export interface ReportSearchParams {
   query?: string
   rawRole: RawRoleFilter
   cadence: SummaryCadenceFilter
-  includeHistory: boolean
 }
 
 export interface ReportPeriodGroup {
@@ -41,7 +41,6 @@ export const DEFAULT_REPORT_SEARCH: ReportSearchParams = {
   range: 'three-months',
   rawRole: 'all',
   cadence: 'all',
-  includeHistory: false,
 }
 
 const TYPE_VALUES = new Set<ReportTypeFilter>(['all', 'summary', 'raw'])
@@ -52,7 +51,7 @@ const RANGE_VALUES = new Set<ReportRangePreset>([
   'all',
   'custom',
 ])
-const RAW_ROLE_VALUES = new Set<RawRoleFilter>(['all', 'index', 'project', 'history'])
+const RAW_ROLE_VALUES = new Set<RawRoleFilter>(['all', 'index', 'project'])
 const SUMMARY_CADENCE_VALUES = new Set<SummaryCadenceFilter>([
   'all',
   'daily',
@@ -64,7 +63,6 @@ const ROLE_ORDER: Record<ReportFile['role'], number> = {
   summary: 0,
   'raw-index': 1,
   'raw-project': 2,
-  'raw-history': 3,
 }
 
 export function parseReportSearch(search: Record<string, unknown>): Partial<ReportSearchParams> {
@@ -92,9 +90,6 @@ export function parseReportSearch(search: Record<string, unknown>): Partial<Repo
   ) {
     result.cadence = search.cadence as SummaryCadenceFilter
   }
-  if (search.includeHistory === true || search.includeHistory === 'true') {
-    result.includeHistory = true
-  }
   return result
 }
 
@@ -104,19 +99,12 @@ export function filterReportFiles(
   now = new Date(),
 ): ReportFile[] {
   const range = resolveDateRange(search, now)
-  const query = search.query?.trim().toLocaleLowerCase()
-
-  return reports.filter((report) => {
-    if (search.type !== 'all' && report.kind !== search.type) return false
-    if (!search.includeHistory && report.role === 'raw-history') return false
-    if (report.kind === 'raw' && !matchesRawRole(report, search.rawRole)) return false
-    if (
-      search.cadence !== 'all' &&
-      (report.kind !== 'summary' || report.reportType !== search.cadence)
-    ) return false
-    if (range && !matchesDateRange(report, range)) return false
-    if (query && !getSearchText(report).includes(query)) return false
-    return true
+  return filterIndexedReports(reports, {
+    kind: search.type,
+    rawRole: search.rawRole,
+    ...(search.cadence !== 'all' ? { reportType: search.cadence } : {}),
+    ...(range ? { start: range.from, end: range.to } : {}),
+    ...(search.query ? { query: search.query } : {}),
   })
 }
 
@@ -213,34 +201,9 @@ export function formatPeriod(period: NonNullable<ReportFile['period']>): string 
   return `${period.start} ~ ${period.end}`
 }
 
-function matchesRawRole(report: ReportFile, role: RawRoleFilter): boolean {
-  if (role === 'all') return true
-  if (role === 'index') return report.role === 'raw-index'
-  if (role === 'history') return report.role === 'raw-history'
-  return report.role === 'raw-project'
-}
-
-function matchesDateRange(report: ReportFile, range: { from: string; to: string }): boolean {
-  if (report.period) {
-    return report.period.start <= range.to && report.period.end >= range.from
-  }
-  const modifiedDate = format(parseISO(report.modifiedAt), 'yyyy-MM-dd')
-  return modifiedDate >= range.from && modifiedDate <= range.to
-}
-
-function getSearchText(report: ReportFile): string {
-  return [report.title, report.projectName, report.name, report.relativePath]
-    .filter(Boolean)
-    .join('\n')
-    .toLocaleLowerCase()
-}
-
 function compareReportsInPeriod(left: ReportFile, right: ReportFile): number {
   const roleOrder = ROLE_ORDER[left.role] - ROLE_ORDER[right.role]
   if (roleOrder !== 0) return roleOrder
-  if (left.role === 'raw-history' && right.role === 'raw-history') {
-    return right.modifiedAt.localeCompare(left.modifiedAt)
-  }
   return left.title.localeCompare(right.title, 'zh-CN')
 }
 

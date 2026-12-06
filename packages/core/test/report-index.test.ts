@@ -59,13 +59,8 @@ test("indexes only canonical reports with semantic metadata", async () => {
 
   const reports = await indexReportFiles(root);
 
-  expect(reports).toHaveLength(4);
-  expect(reports.map((report) => report.role)).toEqual([
-    "raw-history",
-    "raw-index",
-    "raw-project",
-    "summary",
-  ]);
+  expect(reports).toHaveLength(3);
+  expect(reports.map((report) => report.role)).toEqual(["raw-index", "raw-project", "summary"]);
   expect(reports.find((report) => report.role === "raw-project")).toMatchObject({
     title: "Project Alpha",
     projectId: "project-alpha",

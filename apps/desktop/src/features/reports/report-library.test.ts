@@ -33,17 +33,10 @@ const reports: ReportFile[] = [
     projectName: 'Project Alpha',
     period: { start: '2026-08-03', end: '2026-08-09' },
   }),
-  createReport({
-    id: 'raw/2026/08/2026-08-03_2026-08-09/.history/project.2026.md',
-    kind: 'raw',
-    role: 'raw-history',
-    title: 'Project Alpha · 历史版本',
-    period: { start: '2026-08-03', end: '2026-08-09' },
-  }),
 ]
 
 describe('report library filtering', () => {
-  it('uses period overlap and modified time fallback while hiding history', () => {
+  it('uses period overlap and modified time fallback', () => {
     const search = {
       ...DEFAULT_REPORT_SEARCH,
       range: 'custom' as const,
@@ -81,7 +74,6 @@ describe('report library filtering', () => {
     expect(groups[0]?.reports.map((report) => report.role)).toEqual([
       'raw-index',
       'raw-project',
-      'raw-history',
     ])
   })
 
@@ -110,12 +102,10 @@ describe('report library filtering', () => {
         range: 'custom',
         from: 'bad',
         cadence: 'monthly',
-        includeHistory: 'true',
       }),
     ).toEqual({
       range: 'custom',
       cadence: 'monthly',
-      includeHistory: true,
     })
   })
 })

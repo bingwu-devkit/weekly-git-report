@@ -1,124 +1,112 @@
-import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
 
 import {
   ConfigNotFoundError,
   ProjectsIndexNotFoundError,
-  clearAiConfig,
-  clearFeishuConfig,
-  createDefaultConfig,
+  clearAiConfigurationStatus,
+  clearFeishuConfigurationStatus,
+  deleteTrashedReportPermanently,
+  ensureWorkspace,
+  getAiConfigurationStatus,
   getDefaultRepositoryPath,
+  getFeishuConfigurationStatus,
+  getIndexedReportAbsolutePath,
+  getInitializationDefaults,
   getRepositoriesRuntimeState,
-  getGlobalGitIdentity,
-  getConfigFilePath,
-  getWorkDir,
   getRepositoryId,
   getRepositoryName,
-  getOutputRoot,
-  getProjectsFilePath,
-  initConfig,
+  getWorkDir,
   importRepositoryProjects,
-  indexReportFiles,
-  indexTrashedReportFiles,
-  getSummaryMetadataFilePath,
+  initializeWorkspaceConfig,
   inspectRemoteRepository,
+  listIndexedReports,
   loadConfig,
   loadConfigSnapshot,
   loadOptionalAiConfig,
+  loadOptionalConfig,
   loadOptionalFeishuConfig,
+  loadOptionalProjects,
   loadProjectsIndex,
   loadProjectsIndexSnapshot,
   loadTasksSnapshot,
-  normalizeAbsolutePath,
-  removeRepositoryProject,
+  maskApiKey,
+  maskSecretSuffix,
+  maskWebhookUrl,
+  previewSummaryTemplate,
+  readIndexedReport,
   readSummaryTemplate,
-  renderSummaryTemplate,
+  removeRepositoryProject,
   resetSummaryTemplate,
+  restoreTrashedReport,
   saveRepositoryProject,
-  saveAiConfig,
-  saveFeishuConfig,
-  saveTasksIfRevision,
   saveSummaryTemplate,
   scanRepositoryFolder,
   setRepositoryEnabled,
   syncRepositories,
-  writeConfigIfRevision,
-  writeProjectsIndexIfRevision,
-  validateSummaryTemplate,
+  trashSummaryReport,
+  updateAiConfiguration,
+  updateFeishuConfiguration,
+  updateWorkspaceConfig,
   writeJsonAtomic,
 } from "@weekly-git-report/core";
-import {
-  AI_PROVIDER_BASE_URLS,
-  AiConfigSchema,
-  ConfigSchema,
-  FeishuConfigSchema,
-  RepositoryProjectSchema,
-  REPORT_TYPES,
-  TasksDocumentSchema,
-  SUMMARY_DIR_NAME,
-  TRASH_DIR_NAME,
-  TRASH_MANIFEST_FILE_NAME,
-} from "@weekly-git-report/shared";
+import { REPORT_TYPES, RepositoryProjectSchema } from "@weekly-git-report/shared";
 import type {
+  AiConfigurationUpdate,
   Config,
+  DiagnosticCheck,
+  FeishuConfigurationUpdate,
   Period,
-  ReportType,
+  ReportDocument,
   ReportRun,
-  ReportTask,
+  ReportType,
   RepositoryFolderScanResult,
-  RepositoryProject,
   RepositoryRuntimeState,
+  SecretConfigurationStatus,
 } from "@weekly-git-report/shared";
 import {
   approveReportRun,
   cancelReportRun,
-  generateBuiltInRun,
+  checkGitDiagnostic,
+  executeReportTask,
+  generateManualReport,
   getReportRun,
   getReportRunCounts,
+  getWorkspaceOverview,
   listReportRuns,
-  maintainReportRuns,
-  prepareReportRun,
   publishReportRun,
+  publishSavedReport,
+  readRunDraft,
   regenerateReportRun,
-  publishSummaryToFeishu,
-  registerTaskSchedule,
-  resolveCurrentPeriod,
-  resolveScheduledTaskPeriod,
   retryReportRun,
-  testAiConfiguration,
-  testFeishuConfiguration,
-  unregisterTaskSchedule,
+  runWorkspaceDiagnostics,
+  saveTasksWithSchedules,
+  testAndSaveAiConfiguration,
+  testAndSaveFeishuConfiguration,
 } from "@weekly-git-report/workflow";
 
 import type {
   ConfigInitializationDefaults,
   ConfigState,
   DesktopOverview,
-  DiagnosticCheck,
   GenerateReportRequest,
   ImportRepositoriesRequest,
   ImportRepositoriesResult,
   OnboardingState,
   ProjectsState,
   RemoteRepositoryDetails,
-  ReportDocument,
   ReportFile,
   RepositorySyncResult,
   SaveRepositoryRequest,
+  SecretRevealResult,
   SummaryTemplatePreviewRequest,
   SummaryTemplateResetRequest,
   SummaryTemplateSaveRequest,
-  AiConfigurationUpdate,
-  FeishuConfigurationUpdate,
-  SecretRevealResult,
-  SecretConfigurationStatus,
   TasksState,
 } from "../../../shared/ipc.js";
 
-const execFileAsync = promisify(execFile);
+export { loadOptionalConfig, loadOptionalProjects, maskApiKey, maskSecretSuffix, maskWebhookUrl };
+
 const ONBOARDING_VERSION = 1 as const;
 const ONBOARDING_FILE_NAME = "desktop-onboarding.json";
 
@@ -130,38 +118,7 @@ interface OnboardingProgress {
 }
 
 export async function getDesktopOverview(): Promise<DesktopOverview> {
-  await maintainReportRuns();
-  const config = await loadOptionalConfig();
-  let workspaceError: string | undefined;
-  if (config) {
-    try {
-      await ensureDesktopWorkspace(config);
-    } catch (error) {
-      workspaceError = getErrorMessage(error);
-    }
-  }
-  const [projects, diagnostics] = await Promise.all([loadOptionalProjects(), getDiagnostics()]);
-  if (workspaceError) {
-    diagnostics.unshift({
-      id: "workspace",
-      label: "工作区初始化",
-      status: "error",
-      message: workspaceError,
-    });
-  }
-  const tasks = await loadTasksSnapshot();
-  const reports = config ? await listReportFiles(config) : [];
-
-  return {
-    initialized: config !== null,
-    config,
-    projectCount: projects.length,
-    enabledProjectCount: projects.filter((project) => project.enabled).length,
-    reportCount: reports.length,
-    enabledTaskCount: tasks.document.tasks.filter((task) => task.enabled).length,
-    runCounts: getReportRunCounts(),
-    diagnostics,
-  };
+  return getWorkspaceOverview();
 }
 
 export async function getDesktopOnboardingState(): Promise<OnboardingState> {
@@ -171,7 +128,7 @@ export async function getDesktopOnboardingState(): Promise<OnboardingState> {
     loadOptionalProjects(),
     loadOptionalAiConfig(),
     loadOptionalFeishuConfig(),
-    checkGit(),
+    checkGitDiagnostic(),
   ]);
   const enabledRepositoryCount = projects.filter((project) => project.enabled).length;
   const templateChecks = configState.config
@@ -269,18 +226,7 @@ export async function skipDesktopOnboardingAi(): Promise<OnboardingState> {
 }
 
 export async function getDesktopAiStatus(): Promise<SecretConfigurationStatus> {
-  const config = await loadOptionalAiConfig();
-  return config
-    ? {
-        configured: true,
-        provider: config.provider,
-        baseUrl: config.baseUrl,
-        model: config.model,
-        dataSharingAccepted: true,
-        apiKeyMasked: maskApiKey(config.apiKey),
-        ...(config.testedAt ? { testedAt: config.testedAt } : {}),
-      }
-    : { configured: false };
+  return getAiConfigurationStatus();
 }
 
 export async function revealDesktopAi(): Promise<SecretRevealResult> {
@@ -290,77 +236,25 @@ export async function revealDesktopAi(): Promise<SecretRevealResult> {
 }
 
 export async function configureDesktopAi(input: AiConfigurationUpdate) {
-  const current = await loadOptionalAiConfig();
-  const providerChanged = current?.provider !== input.provider;
-  const baseUrl =
-    input.provider === "custom"
-      ? input.baseUrl
-      : AI_PROVIDER_BASE_URLS[input.provider as keyof typeof AI_PROVIDER_BASE_URLS];
-  const parsedConnection = AiConfigSchema.pick({ baseUrl: true, model: true }).parse({
-    baseUrl,
-    model: input.model,
-  });
-  const apiKey = input.apiKey === undefined ? undefined : input.apiKey.trim();
-  if (!current && !apiKey) throw new Error("API Key 不能为空。 ");
-  if (providerChanged && !apiKey) throw new Error("切换供应商后必须填写新的 API Key。 ");
-  if (input.apiKey !== undefined && !apiKey) throw new Error("API Key 不能为空。 ");
-  if (!input.dataSharingAccepted) throw new Error("请先确认 AI 数据共享说明。 ");
-  const nextApiKey = apiKey ?? current?.apiKey;
-  if (!nextApiKey) throw new Error("API Key 不能为空。 ");
-  const changed =
-    !current ||
-    providerChanged ||
-    parsedConnection.baseUrl !== current.baseUrl ||
-    parsedConnection.model !== current.model ||
-    nextApiKey !== current.apiKey;
-  await saveAiConfig(
-    AiConfigSchema.parse({
-      version: 2,
-      provider: input.provider,
-      baseUrl: parsedConnection.baseUrl,
-      model: parsedConnection.model,
-      apiKey: nextApiKey,
-      dataSharingAcceptedAt:
-        !current || providerChanged ? new Date().toISOString() : current.dataSharingAcceptedAt,
-      ...(!changed && current?.testedAt ? { testedAt: current.testedAt } : {}),
-    }),
-  );
+  const status = await updateAiConfiguration(input);
   const progress = await loadOnboardingProgress();
   if (progress.aiSkippedAt) {
     const { aiSkippedAt: _aiSkippedAt, ...nextProgress } = progress;
     await saveOnboardingProgress(nextProgress);
   }
-  return getDesktopAiStatus();
+  return status;
 }
 
-export async function testDesktopAi() {
-  const config = await loadOptionalAiConfig();
-  if (!config) throw new Error("请先配置 AI。 ");
-  const { testedAt: _testedAt, ...untested } = config;
-  if (config.testedAt) await saveAiConfig(untested);
-  await testAiConfiguration(untested);
-  await saveAiConfig({ ...untested, testedAt: new Date().toISOString() });
-  return getDesktopAiStatus();
+export async function testDesktopAi(): Promise<SecretConfigurationStatus> {
+  return (await testAndSaveAiConfiguration()).status;
 }
 
-export async function clearDesktopAi() {
-  await clearAiConfig();
-  return getDesktopAiStatus();
+export async function clearDesktopAi(): Promise<SecretConfigurationStatus> {
+  return clearAiConfigurationStatus();
 }
 
 export async function getDesktopFeishuStatus(): Promise<SecretConfigurationStatus> {
-  const config = await loadOptionalFeishuConfig();
-  return config
-    ? {
-        configured: true,
-        signingEnabled: Boolean(config.signingSecret),
-        webhookUrlMasked: maskWebhookUrl(config.webhookUrl),
-        ...(config.signingSecret
-          ? { signingSecretMasked: maskSecretSuffix(config.signingSecret) }
-          : {}),
-        ...(config.testedAt ? { testedAt: config.testedAt } : {}),
-      }
-    : { configured: false };
+  return getFeishuConfigurationStatus();
 }
 
 export async function revealDesktopFeishu(
@@ -374,61 +268,15 @@ export async function revealDesktopFeishu(
 }
 
 export async function configureDesktopFeishu(input: FeishuConfigurationUpdate) {
-  const current = await loadOptionalFeishuConfig();
-  const webhookUrl = input.webhookUrl === undefined ? current?.webhookUrl : input.webhookUrl.trim();
-  if (!webhookUrl) throw new Error("Webhook 不能为空。 ");
-  if (typeof input.signingSecret === "string" && !input.signingSecret.trim()) {
-    throw new Error("签名密钥不能为空；如需移除，请使用移除操作。 ");
-  }
-  const signingSecret =
-    input.signingSecret === null
-      ? undefined
-      : input.signingSecret === undefined
-        ? current?.signingSecret
-        : input.signingSecret.trim();
-  const changed =
-    !current || webhookUrl !== current.webhookUrl || signingSecret !== current.signingSecret;
-  await saveFeishuConfig(
-    FeishuConfigSchema.parse({
-      version: 1,
-      webhookUrl,
-      ...(signingSecret ? { signingSecret } : {}),
-      ...(!changed && current?.testedAt ? { testedAt: current.testedAt } : {}),
-    }),
-  );
-  return getDesktopFeishuStatus();
+  return updateFeishuConfiguration(input);
 }
 
-export async function testDesktopFeishu() {
-  const config = await loadOptionalFeishuConfig();
-  if (!config) throw new Error("请先配置飞书机器人。 ");
-  const { testedAt: _testedAt, ...untested } = config;
-  if (config.testedAt) await saveFeishuConfig(untested);
-  await testFeishuConfiguration(untested);
-  await saveFeishuConfig({ ...untested, testedAt: new Date().toISOString() });
-  return getDesktopFeishuStatus();
+export async function testDesktopFeishu(): Promise<SecretConfigurationStatus> {
+  return (await testAndSaveFeishuConfiguration()).status;
 }
 
-export async function clearDesktopFeishu() {
-  await clearFeishuConfig();
-  return getDesktopFeishuStatus();
-}
-
-export function maskApiKey(value: string): string {
-  const suffix = value.slice(-4);
-  if (value.length <= 4) return "••••";
-  if (value.length <= 8) return `••••${suffix}`;
-  const prefixLength = Math.min(7, value.length - 8);
-  return `${value.slice(0, prefixLength)}••••${suffix}`;
-}
-
-export function maskWebhookUrl(value: string): string {
-  const url = new URL(value);
-  return `${url.host}/••••${value.slice(-4)}`;
-}
-
-export function maskSecretSuffix(value: string): string {
-  return value.length <= 4 ? "••••" : `••••${value.slice(-4)}`;
+export async function clearDesktopFeishu(): Promise<SecretConfigurationStatus> {
+  return clearFeishuConfigurationStatus();
 }
 
 export async function getDesktopTasksState(): Promise<TasksState> {
@@ -440,41 +288,7 @@ export async function saveDesktopTasks(
   document: unknown,
   expectedRevision: string | null,
 ): Promise<TasksState> {
-  const current = await loadTasksSnapshot();
-  const parsed = TasksDocumentSchema.parse(document);
-  for (const task of parsed.tasks.filter((item) => item.enabled)) {
-    await assertTaskAutomationReady(task);
-  }
-  const snapshot = await saveTasksIfRevision(parsed, expectedRevision);
-  try {
-    await syncDesktopTaskSchedules(current.document.tasks, parsed.tasks);
-  } catch (error) {
-    try {
-      await saveTasksIfRevision(current.document, snapshot.revision);
-      await syncDesktopTaskSchedules(parsed.tasks, current.document.tasks);
-    } catch (rollbackError) {
-      throw new AggregateError([error, rollbackError], "任务调度失败，且自动回滚未能完整恢复。", {
-        cause: rollbackError,
-      });
-    }
-    throw error;
-  }
-  return { document: snapshot.document, revision: snapshot.revision };
-}
-
-async function syncDesktopTaskSchedules(
-  previousTasks: ReportTask[],
-  nextTasks: ReportTask[],
-): Promise<void> {
-  const nextIds = new Set(nextTasks.map((task) => task.id));
-  for (const previous of previousTasks) {
-    if (!nextIds.has(previous.id) || !nextTasks.find((task) => task.id === previous.id)?.enabled) {
-      await unregisterTaskSchedule(previous.id);
-    }
-  }
-  for (const task of nextTasks.filter((item) => item.enabled)) {
-    await registerTaskSchedule(task, desktopSchedulerCommand(task.id));
-  }
+  return saveTasksWithSchedules(document, expectedRevision, desktopSchedulerCommand);
 }
 
 function desktopSchedulerCommand(taskId: string) {
@@ -490,24 +304,7 @@ export async function runDesktopTask(
   id: string,
   trigger: "manual" | "scheduled" = "manual",
 ): Promise<ReportRun> {
-  const task = (await loadTasksSnapshot()).document.tasks.find((item) => item.id === id);
-  if (!task) throw new Error(`任务不存在：${id}`);
-  if (trigger === "scheduled" && !task.enabled) throw new Error("定时任务已停用。 ");
-  await assertTaskAutomationReady(task);
-  const prepared = await prepareReportRun({
-    reportType: task.cadence,
-    period:
-      trigger === "manual"
-        ? resolveCurrentPeriod(task.cadence)
-        : resolveScheduledTaskPeriod(task.cadence, new Date(), task.schedule.includeWeekends),
-    generator: "builtin-ai",
-    trigger,
-    task,
-  });
-  return generateBuiltInRun(prepared.run.id, {
-    autoSave: task.mode === "autoPublish",
-    publish: task.mode === "autoPublish" && task.publishToFeishu,
-  });
+  return executeReportTask(id, trigger);
 }
 
 export function listDesktopRuns(limit?: number): ReportRun[] {
@@ -526,33 +323,23 @@ export function getDesktopRun(id: string): ReportRun {
 }
 
 export async function readDesktopRunDraft(id: string): Promise<string> {
-  const run = getReportRun(id);
-  if (!run.draftPath) throw new Error("该运行没有可审核草稿。 ");
-  return readFile(run.draftPath, "utf8");
+  return readRunDraft(id);
 }
 
 export async function generateDesktopReport(
   request: GenerateReportRequest,
   onTextDelta: (runId: string, delta: string) => void,
 ): Promise<ReportRun> {
-  const ai = await loadOptionalAiConfig();
-  if (!ai) throw new Error("请先配置 AI 服务，再生成报告。");
-  const enabledProjects = (await loadProjectsIndex()).projects.filter((project) => project.enabled);
-  if (enabledProjects.length === 0) throw new Error("请先添加并启用至少一个仓库。");
-  const prepared = await prepareReportRun({
+  return generateManualReport({
     reportType: request.reportType,
     ...(request.templateType ? { templateType: request.templateType } : {}),
     period: request.period,
     ...(request.reportId ? { reportId: request.reportId } : {}),
     ...(request.title ? { title: request.title } : {}),
-    generator: "builtin-ai",
-    trigger: "manual",
     projectIds: request.projectIds,
     userContext: request.userContext,
     onRunCreated: (runId) => onTextDelta(runId, ""),
-  });
-  return generateBuiltInRun(prepared.run.id, {
-    onTextDelta: (delta) => onTextDelta(prepared.run.id, delta),
+    onTextDelta,
   });
 }
 
@@ -595,34 +382,14 @@ export function cancelActiveManualRuns(): void {
 }
 
 export async function publishDesktopReport(id: string): Promise<void> {
-  const config = await loadOptionalFeishuConfig();
-  if (!config?.testedAt) throw new Error("飞书配置尚未测试成功。 ");
-  await publishSummaryToFeishu(config, await getReportAbsolutePath(id));
-}
-
-async function assertTaskAutomationReady(task: ReportTask): Promise<void> {
-  const ai = await loadOptionalAiConfig();
-  if (!ai) throw new Error("请先配置 AI 服务。 ");
-  if (task.mode === "autoPublish" && task.publishToFeishu) {
-    const feishu = await loadOptionalFeishuConfig();
-    if (!feishu?.testedAt) throw new Error("飞书配置必须先测试成功。 ");
-  }
-}
-
-export async function loadOptionalConfig(): Promise<Config | null> {
-  try {
-    return await loadConfig();
-  } catch (error) {
-    if (error instanceof ConfigNotFoundError) return null;
-    throw error;
-  }
+  await publishSavedReport(id);
 }
 
 export async function getConfigState(): Promise<ConfigState> {
   try {
     const snapshot = await loadConfigSnapshot();
     try {
-      await ensureDesktopWorkspace(snapshot.config);
+      await ensureWorkspace(snapshot.config);
       return { config: snapshot.config, revision: snapshot.revision };
     } catch (error) {
       return {
@@ -638,84 +405,22 @@ export async function getConfigState(): Promise<ConfigState> {
 }
 
 export async function getConfigInitializationDefaults(): Promise<ConfigInitializationDefaults> {
-  const detectedIdentity = await getGlobalGitIdentity();
-  const config = createDefaultConfig();
-  return {
-    config: {
-      ...config,
-      identities: detectedIdentity ? [detectedIdentity] : [],
-    },
-    detectedIdentity,
-  };
+  return getInitializationDefaults();
 }
 
 export async function initializeDesktopConfig(input: Config): Promise<ConfigState> {
-  const config = ConfigSchema.parse(input);
-  assertInitializationDirectories(config);
-  await prepareDesktopWorkspace(config);
-  const snapshot = await writeConfigIfRevision(config, null);
-  return { config: snapshot.config, revision: snapshot.revision };
-}
-
-function assertInitializationDirectories(config: Config): void {
-  const outputRoot = normalizeAbsolutePath(config.outputRoot);
-  const cacheRoot = normalizeAbsolutePath(config.repositoryCacheRoot);
-  const workDir = normalizeAbsolutePath(getWorkDir());
-  if (pathsOverlap(outputRoot, cacheRoot)) {
-    throw new Error("报告目录和仓库缓存目录不能相同或互相嵌套。");
-  }
-  if (samePath(outputRoot, workDir) || samePath(cacheRoot, workDir)) {
-    throw new Error("报告目录和仓库缓存目录不能直接使用应用配置目录。");
-  }
-}
-
-function pathsOverlap(left: string, right: string): boolean {
-  return isInsideOrSame(left, right) || isInsideOrSame(right, left);
-}
-
-function isInsideOrSame(candidate: string, parent: string): boolean {
-  const relative = path.relative(parent, candidate);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
-function samePath(left: string, right: string): boolean {
-  return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  return initializeWorkspaceConfig(input);
 }
 
 export async function ensureDesktopWorkspace(config: Config): Promise<void> {
-  await prepareDesktopWorkspace(config);
-}
-
-async function prepareDesktopWorkspace(config: Config): Promise<void> {
-  await initConfig(config, { writeConfig: false });
-  try {
-    await loadProjectsIndexSnapshot();
-  } catch (error) {
-    if (!(error instanceof ProjectsIndexNotFoundError)) throw error;
-    try {
-      await writeProjectsIndexIfRevision({ projects: [] }, null);
-    } catch (writeError) {
-      try {
-        await loadProjectsIndexSnapshot();
-      } catch {
-        throw writeError;
-      }
-    }
-  }
+  await ensureWorkspace(config);
 }
 
 export async function saveDesktopConfig(
   input: Config,
   expectedRevision: string,
 ): Promise<ConfigState> {
-  const current = await loadConfigSnapshot();
-  const config = ConfigSchema.parse({
-    ...input,
-    repositoryCacheRoot: current.config.repositoryCacheRoot,
-  });
-  await prepareDesktopWorkspace(config);
-  const snapshot = await writeConfigIfRevision(config, expectedRevision);
-  return { config: snapshot.config, revision: snapshot.revision };
+  return updateWorkspaceConfig(input, { expectedRevision, allowCacheRootChange: false });
 }
 
 export async function getDesktopSummaryTemplate(
@@ -731,8 +436,7 @@ export async function getDesktopSummaryTemplate(
 }
 
 export function previewDesktopSummaryTemplate(request: SummaryTemplatePreviewRequest): string {
-  const content = validateSummaryTemplate(request.content, request.reportType);
-  return renderSummaryTemplate(content, request.period, request.reportType, request.reportTitle);
+  return previewSummaryTemplate(request);
 }
 
 export async function saveDesktopSummaryTemplate(request: SummaryTemplateSaveRequest) {
@@ -750,15 +454,6 @@ export async function resetDesktopSummaryTemplate(request: SummaryTemplateResetR
     expectedRevision: request.expectedRevision,
     ...(request.period ? { period: request.period } : {}),
   });
-}
-
-export async function loadOptionalProjects(): Promise<RepositoryProject[]> {
-  try {
-    return (await loadProjectsIndex()).projects;
-  } catch (error) {
-    if (error instanceof ProjectsIndexNotFoundError) return [];
-    throw error;
-  }
 }
 
 export async function getProjectsState(): Promise<ProjectsState> {
@@ -858,246 +553,31 @@ export async function removeDesktopRepository(
 }
 
 export async function getDiagnostics(): Promise<DiagnosticCheck[]> {
-  const [git, config, projects] = await Promise.all([
-    checkGit(),
-    checkJsonFile("config", "全局配置", getConfigFilePath(), loadOptionalConfig),
-    checkJsonFile("projects", "仓库配置", getProjectsFilePath(), loadOptionalProjects),
-  ]);
-  const loadedConfig = await loadOptionalConfig();
-  const output = await checkOutputRoot(loadedConfig);
-
-  return [git, config, projects, output];
+  return runWorkspaceDiagnostics({ deep: false });
 }
 
 export async function listReportFiles(config?: Config, trashed = false): Promise<ReportFile[]> {
-  const loadedConfig = config ?? (await loadOptionalConfig());
-  if (!loadedConfig) return [];
-
-  const outputRoot = getOutputRoot(loadedConfig.outputRoot);
-  return trashed ? indexTrashedReportFiles(outputRoot) : indexReportFiles(outputRoot);
+  return listIndexedReports({ config, trashed });
 }
 
 export async function readReportFile(id: string): Promise<ReportDocument> {
-  const config = await loadOptionalConfig();
-  if (!config) throw new Error("请先完成全局配置。");
-
-  const outputRoot = getOutputRoot(config.outputRoot);
-  const report = [
-    ...(await indexReportFiles(outputRoot)),
-    ...(await indexTrashedReportFiles(outputRoot)),
-  ].find((item) => item.id === id);
-  if (!report) throw new Error(`报告不存在或不属于规范报告目录：${id}`);
-  const absolutePath = resolveReportPath(outputRoot, id);
-  return {
-    ...report,
-    content: await readFile(absolutePath, "utf8"),
-  };
+  return readIndexedReport(id);
 }
 
 export async function getReportAbsolutePath(id: string): Promise<string> {
-  const config = await loadOptionalConfig();
-  if (!config) throw new Error("请先完成全局配置。");
-  return resolveReportPath(getOutputRoot(config.outputRoot), id);
+  return getIndexedReportAbsolutePath(id);
 }
 
 export async function trashDesktopReport(id: string): Promise<void> {
-  const config = await loadConfig();
-  const outputRoot = getOutputRoot(config.outputRoot);
-  const report = (await indexReportFiles(outputRoot)).find((item) => item.id === id);
-  if (!report || report.kind !== "summary") throw new Error("只能将 Summary 报告移入回收站。");
-
-  const summaryFile = resolveReportPath(outputRoot, report.id);
-  const metadataFile = getSummaryMetadataFilePath(summaryFile);
-  const trashDirectory = path.join(
-    outputRoot,
-    SUMMARY_DIR_NAME,
-    TRASH_DIR_NAME,
-    `${Date.now()}-${randomUUID()}`,
-  );
-  await mkdir(path.dirname(trashDirectory), { recursive: true });
-  await mkdir(trashDirectory, { recursive: false });
-  const markdownName = path.basename(summaryFile);
-  const metadataName = path.basename(metadataFile);
-  const trashedSummaryFile = path.join(trashDirectory, markdownName);
-  const trashedMetadataFile = path.join(trashDirectory, metadataName);
-  const hasMetadata = await fileExists(metadataFile);
-  try {
-    await rename(summaryFile, trashedSummaryFile);
-    if (hasMetadata) await rename(metadataFile, trashedMetadataFile);
-    await writeFile(
-      path.join(trashDirectory, TRASH_MANIFEST_FILE_NAME),
-      `${JSON.stringify(
-        {
-          version: 1,
-          originalRelativePath: report.relativePath,
-          markdownName,
-          ...(hasMetadata ? { metadataName } : {}),
-          trashedAt: new Date().toISOString(),
-        },
-        null,
-        2,
-      )}\n`,
-      "utf8",
-    );
-  } catch (error) {
-    if (await fileExists(trashedMetadataFile)) await rename(trashedMetadataFile, metadataFile);
-    if (await fileExists(trashedSummaryFile)) await rename(trashedSummaryFile, summaryFile);
-    await rm(trashDirectory, { recursive: true, force: true });
-    throw error;
-  }
+  await trashSummaryReport(id);
 }
 
 export async function restoreDesktopReport(id: string): Promise<void> {
-  const config = await loadConfig();
-  const outputRoot = getOutputRoot(config.outputRoot);
-  const report = (await indexTrashedReportFiles(outputRoot)).find((item) => item.id === id);
-  if (!report?.trashed || !report.originalRelativePath) throw new Error("回收站报告不存在。");
-
-  const trashedSummaryFile = resolveReportPath(outputRoot, report.id);
-  const trashDirectory = path.dirname(trashedSummaryFile);
-  const manifest = parseTrashManifest(
-    JSON.parse(await readFile(path.join(trashDirectory, TRASH_MANIFEST_FILE_NAME), "utf8")),
-  );
-  if (manifest.originalRelativePath !== report.originalRelativePath) {
-    throw new Error("回收站清单与报告索引不一致。");
-  }
-  const summaryFile = resolveRestoredSummaryPath(outputRoot, manifest.originalRelativePath);
-  if (await fileExists(summaryFile)) throw new Error("原位置已存在同名报告，无法恢复。");
-  const metadataFile = getSummaryMetadataFilePath(summaryFile);
-  const trashedMetadataFile = manifest.metadataName
-    ? path.join(trashDirectory, manifest.metadataName)
-    : undefined;
-  await mkdir(path.dirname(summaryFile), { recursive: true });
-  try {
-    await rename(trashedSummaryFile, summaryFile);
-    if (trashedMetadataFile && (await fileExists(trashedMetadataFile))) {
-      await rename(trashedMetadataFile, metadataFile);
-    }
-    await rm(trashDirectory, { recursive: true });
-  } catch (error) {
-    if ((await fileExists(metadataFile)) && trashedMetadataFile) {
-      await rename(metadataFile, trashedMetadataFile);
-    }
-    if (await fileExists(summaryFile)) await rename(summaryFile, trashedSummaryFile);
-    throw error;
-  }
+  await restoreTrashedReport(id);
 }
 
 export async function deleteDesktopReportPermanently(id: string): Promise<void> {
-  const config = await loadConfig();
-  const outputRoot = getOutputRoot(config.outputRoot);
-  const report = (await indexTrashedReportFiles(outputRoot)).find((item) => item.id === id);
-  if (!report?.trashed) throw new Error("回收站报告不存在。");
-  const summaryFile = resolveReportPath(outputRoot, report.id);
-  const trashRoot = path.resolve(outputRoot, SUMMARY_DIR_NAME, TRASH_DIR_NAME);
-  const trashDirectory = path.dirname(summaryFile);
-  const relative = path.relative(trashRoot, trashDirectory);
-  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
-    throw new Error("拒绝删除回收站目录之外的文件。");
-  }
-  await rm(trashDirectory, { recursive: true });
-}
-
-async function checkGit(): Promise<DiagnosticCheck> {
-  try {
-    const { stdout } = await execFileAsync("git", ["--version"], { windowsHide: true });
-    return { id: "git", label: "Git", status: "ok", message: stdout.trim() };
-  } catch (error) {
-    return { id: "git", label: "Git", status: "error", message: getErrorMessage(error) };
-  }
-}
-
-async function checkJsonFile<T>(
-  id: "config" | "projects",
-  label: string,
-  file: string,
-  loader: () => Promise<T>,
-): Promise<DiagnosticCheck> {
-  try {
-    await access(file);
-    await loader();
-    return { id, label, status: "ok", message: file };
-  } catch (error) {
-    const missing =
-      error instanceof ConfigNotFoundError || error instanceof ProjectsIndexNotFoundError;
-    return {
-      id,
-      label,
-      status: missing ? "warning" : "error",
-      message: missing ? `尚未创建：${file}` : getErrorMessage(error),
-    };
-  }
-}
-
-async function checkOutputRoot(config: Config | null): Promise<DiagnosticCheck> {
-  if (!config) {
-    return {
-      id: "output",
-      label: "报告目录",
-      status: "warning",
-      message: "完成全局配置后检查报告目录。",
-    };
-  }
-
-  const outputRoot = getOutputRoot(config.outputRoot);
-  try {
-    await access(outputRoot);
-    return { id: "output", label: "报告目录", status: "ok", message: outputRoot };
-  } catch {
-    return {
-      id: "output",
-      label: "报告目录",
-      status: "warning",
-      message: `目录尚未创建：${outputRoot}`,
-    };
-  }
-}
-
-function resolveReportPath(outputRoot: string, id: string): string {
-  if (!id || path.extname(id).toLowerCase() !== ".md") {
-    throw new Error("只能访问报告目录中的 Markdown 文件。");
-  }
-  const absolutePath = path.resolve(outputRoot, id);
-  const relativePath = path.relative(outputRoot, absolutePath);
-  if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
-    throw new Error("拒绝访问报告目录之外的文件。");
-  }
-  return absolutePath;
-}
-
-function resolveRestoredSummaryPath(outputRoot: string, relativePath: string): string {
-  const normalized = relativePath.replaceAll("\\", "/");
-  if (
-    !normalized.startsWith(`${SUMMARY_DIR_NAME}/`) ||
-    normalized.includes(`/${TRASH_DIR_NAME}/`)
-  ) {
-    throw new Error("回收站原始路径无效。");
-  }
-  return resolveReportPath(outputRoot, normalized);
-}
-
-function parseTrashManifest(value: unknown): {
-  originalRelativePath: string;
-  markdownName: string;
-  metadataName?: string;
-} {
-  if (!value || typeof value !== "object") throw new Error("回收站清单无效。");
-  const record = value as Record<string, unknown>;
-  if (
-    record.version !== 1 ||
-    typeof record.originalRelativePath !== "string" ||
-    typeof record.markdownName !== "string" ||
-    path.basename(record.markdownName) !== record.markdownName ||
-    (record.metadataName !== undefined &&
-      (typeof record.metadataName !== "string" ||
-        path.basename(record.metadataName) !== record.metadataName))
-  )
-    throw new Error("回收站清单无效。");
-  return {
-    originalRelativePath: record.originalRelativePath,
-    markdownName: record.markdownName,
-    ...(typeof record.metadataName === "string" ? { metadataName: record.metadataName } : {}),
-  };
+  await deleteTrashedReportPermanently(id);
 }
 
 async function fileExists(file: string): Promise<boolean> {
