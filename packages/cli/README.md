@@ -2,7 +2,7 @@
 
 Weekly Git Report 的统一命令行入口。基于 `commander` 构建，提供与 Desktop 对齐的 11 组现代命令树：既支持交互式向导与人类友好排版（`--format human`），也为 Agent、脚本与 CI 提供稳定的 JSON 自动化接口（默认 `--format json`）。
 
-跨入口的工作原理、存储和安全边界见[项目文档](../../docs/README.md)。
+跨入口的工作原理、存储和安全边界见[项目文档](https://github.com/bingwu-devkit/weekly-git-report/blob/main/docs/README.md)。
 
 ## 环境要求
 
@@ -164,4 +164,4 @@ pnpm --filter @weekly-git-report/cli test
 pnpm --filter @weekly-git-report/cli build
 ```
 
-内部 workspace 包会被打入 CLI 发布产物。Monorepo 开发说明见[开发指南](../../docs/development.md)。
+内部 workspace 包会被打入 CLI 发布产物。Monorepo 开发说明见[开发指南](https://github.com/bingwu-devkit/weekly-git-report/blob/main/docs/development.md)。
