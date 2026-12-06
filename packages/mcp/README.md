@@ -2,7 +2,7 @@
 
 Weekly Git Report 的 MCP stdio server。它提供完整的 external-agent ReportRun 生命周期工具、安全的只读工作区/报告库查询工具，以及常用 MCP Prompts，同时严守配置与密钥只读不写的安全边界。
 
-MCP 不初始化或修改全局配置，不增删改仓库、不修改模板、不操作回收站、不管理内置 AI/飞书密钥与定时任务，也不会自行调用内置 AI 模型。跨入口的工作原理与安全边界见[项目文档](../../docs/README.md)。
+MCP 不初始化或修改全局配置，不增删改仓库、不修改模板、不操作回收站、不管理内置 AI/飞书密钥与定时任务，也不会自行调用内置 AI 模型。跨入口的工作原理与安全边界见[项目文档](https://github.com/bingwu-devkit/weekly-git-report/blob/main/docs/README.md)。
 
 ## 环境要求
 
@@ -11,7 +11,7 @@ MCP 不初始化或修改全局配置，不增删改仓库、不修改模板、�
 - 支持 stdio MCP server 的客户端
 - 已通过 Weekly Git Report Desktop 或 CLI 完成初始化并添加仓库
 
-缺少配置时工具会返回明确错误。推荐先完成[入门指南](../../docs/getting-started.md)。
+缺少配置时工具会返回明确错误。推荐先完成[入门指南](https://github.com/bingwu-devkit/weekly-git-report/blob/main/docs/getting-started.md)。
 
 ## 配置
 
@@ -80,7 +80,7 @@ MCP 使用本机已有的 Weekly Git Report 配置、仓库缓存、报告模板
 - 普通“生成报告”请求可以生成并保存，但存在飞书配置不代表已获得本次发送授权。
 - `force` 只处理既有 Summary 元数据异常，不能绕过 generation input、模板或 Raw 来源完整性校验。
 
-更完整的威胁边界见[安全与隐私](../../docs/security.md)。
+更完整的威胁边界见[安全与隐私](https://github.com/bingwu-devkit/weekly-git-report/blob/main/docs/security.md)。
 
 ## 开发
 
